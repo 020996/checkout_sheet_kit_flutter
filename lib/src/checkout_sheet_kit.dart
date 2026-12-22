@@ -59,9 +59,9 @@ class ShopifyCheckoutSheetKit {
 
   /// Presents the checkout sheet for the specified [url].
   ///
-  /// Returns a [CheckoutResult] indicating the outcome:
-  /// - [CheckoutCompletedResult] when checkout succeeds
-  /// - [CheckoutCanceledResult] when user dismisses checkout
+  /// Completes once the sheet is closed:
+  /// - [CheckoutCanceledResult] when the sheet is dismissed, also after a
+  ///   completed order; use [CheckoutEventHandler.onCheckoutCompleted] for those
   /// - [CheckoutFailedResult] when an error occurs
   ///
   /// Optionally provide an [eventHandler] to receive real-time
@@ -132,13 +132,6 @@ class ShopifyCheckoutSheetKit {
     final type = result['type'] as String;
 
     switch (type) {
-      case 'completed':
-        return CheckoutCompletedResult(
-          event: CheckoutCompletedEvent.fromMap(
-            Map<String, dynamic>.from(result['event'] as Map),
-          ),
-        );
-
       case 'canceled':
         return CheckoutCanceledResult();
 

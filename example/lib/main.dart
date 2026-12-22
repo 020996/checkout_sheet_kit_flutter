@@ -113,6 +113,7 @@ class _CheckoutDemoPageState extends State<CheckoutDemoPage> {
             debugPrint('[Flutter] onCheckoutCompleted received');
             _addEventLog(
                 '✅ Checkout completed: Order ${event.orderDetails.id}');
+            _showSnackBar('Order placed successfully!');
             if (event.orderDetails.email != null) {
               _addEventLog('   Email: ${event.orderDetails.email}');
             }
@@ -141,15 +142,9 @@ class _CheckoutDemoPageState extends State<CheckoutDemoPage> {
 
       // Handle the final result
       switch (result) {
-        case CheckoutCompletedResult(:final event):
-          setState(() {
-            _statusMessage = 'Order completed: ${event.orderDetails.id}';
-          });
-          _showSnackBar('Order placed successfully!');
-
         case CheckoutCanceledResult():
           setState(() {
-            _statusMessage = 'Checkout canceled';
+            _statusMessage = 'Checkout closed';
           });
 
         case CheckoutFailedResult(:final error):

@@ -206,15 +206,6 @@ void main() {
   });
 
   group('CheckoutResult', () {
-    test('CheckoutCompletedResult holds event', () {
-      final event = CheckoutCompletedEvent.fromMap({
-        'orderDetails': {'id': 'order_789'},
-      });
-      final result = CheckoutCompletedResult(event: event);
-
-      expect(result.event.orderDetails.id, 'order_789');
-    });
-
     test('CheckoutCanceledResult is created', () {
       const result = CheckoutCanceledResult();
       expect(result, isA<CheckoutCanceledResult>());

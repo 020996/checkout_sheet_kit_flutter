@@ -7,16 +7,7 @@ sealed class CheckoutResult {
   const CheckoutResult();
 }
 
-/// Checkout completed successfully.
-class CheckoutCompletedResult extends CheckoutResult {
-  /// Details about the completed checkout.
-  final CheckoutCompletedEvent event;
-
-  /// Creates a completed result.
-  const CheckoutCompletedResult({required this.event});
-}
-
-/// User canceled/dismissed the checkout.
+/// The sheet was dismissed, with or without a completed order.
 class CheckoutCanceledResult extends CheckoutResult {
   /// Creates a canceled result.
   const CheckoutCanceledResult();

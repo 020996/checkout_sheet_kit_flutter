@@ -45,12 +45,10 @@
 ///   ),
 /// );
 ///
-/// // Handle result
+/// // Sheet closed. Completed orders arrive in onCheckoutCompleted above.
 /// switch (result) {
-///   case CheckoutCompletedResult(:final event):
-///     print('Success! Order ID: ${event.orderDetails.id}');
 ///   case CheckoutCanceledResult():
-///     print('User canceled checkout');
+///     print('Sheet dismissed');
 ///   case CheckoutFailedResult(:final error):
 ///     print('Checkout failed: ${error.message}');
 /// }

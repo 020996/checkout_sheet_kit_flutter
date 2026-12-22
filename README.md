@@ -163,12 +163,10 @@ final result = await ShopifyCheckoutSheetKit.present(
   ),
 );
 
-// Handle result using pattern matching
+// The sheet is closed. Completed orders arrive in onCheckoutCompleted above.
 switch (result) {
-  case CheckoutCompletedResult(:final event):
-    navigateToOrderConfirmation(event.orderDetails.id);
   case CheckoutCanceledResult():
-    showMessage('Checkout canceled');
+    showMessage('Checkout closed');
   case CheckoutFailedResult(:final error):
     showError(error.message);
 }

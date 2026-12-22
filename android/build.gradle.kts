@@ -8,7 +8,7 @@ version = "1.0.0"
 
 android {
     namespace = "com.shopify.checkout_sheet_kit_flutter"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 23
@@ -19,10 +19,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -30,9 +26,15 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 dependencies {
     // Shopify Checkout Sheet Kit for Android
-    implementation("com.shopify:checkout-sheet-kit:3.0.5")
+    implementation("com.shopify:checkout-sheet-kit:3.7.2")
     
     // AndroidX dependencies
     implementation("androidx.activity:activity-ktx:1.8.2")

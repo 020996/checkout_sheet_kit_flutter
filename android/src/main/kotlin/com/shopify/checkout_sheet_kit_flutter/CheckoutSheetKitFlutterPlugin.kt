@@ -6,12 +6,14 @@ import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient.FileChooserParams
 import androidx.activity.ComponentActivity
-import com.shopify.checkoutsheetkit.CheckoutCompletedEvent
 import com.shopify.checkoutsheetkit.CheckoutException
 import com.shopify.checkoutsheetkit.ColorScheme
 import com.shopify.checkoutsheetkit.DefaultCheckoutEventProcessor
+import com.shopify.checkoutsheetkit.ErrorRecovery
 import com.shopify.checkoutsheetkit.Preloading
 import com.shopify.checkoutsheetkit.ShopifyCheckoutSheetKit
+import com.shopify.checkoutsheetkit.lifecycleevents.CheckoutCompletedEvent
+import com.shopify.checkoutsheetkit.pixelevents.MoneyV2
 import com.shopify.checkoutsheetkit.pixelevents.PixelEvent
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -40,6 +42,12 @@ class CheckoutSheetKitFlutterPlugin : FlutterPlugin, MethodCallHandler, Activity
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(binding.binaryMessenger, CHANNEL_NAME)
         channel.setMethodCallHandler(this)
+        // Every failure closes the sheet, so onCheckoutFailed can resolve present().
+        ShopifyCheckoutSheetKit.configure {
+            it.errorRecovery = object : ErrorRecovery {
+                override fun shouldRecoverFromError(checkoutException: CheckoutException) = false
+            }
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -146,19 +154,11 @@ class CheckoutSheetKitFlutterPlugin : FlutterPlugin, MethodCallHandler, Activity
 
             val eventProcessor = object : DefaultCheckoutEventProcessor(componentActivity) {
                 override fun onCheckoutCompleted(checkoutCompletedEvent: CheckoutCompletedEvent) {
-                    val eventMap = mapCheckoutCompletedEvent(checkoutCompletedEvent)
-                    
-                    // Send event through channel
-                    channel.invokeMethod("onCheckoutCompleted", eventMap)
-                    
-                    // Return result
-                    pendingResult?.success(
-                        mapOf(
-                            "type" to "completed",
-                            "event" to eventMap
-                        )
+                    // Keep present() pending; closing the sheet fires onCheckoutCanceled.
+                    channel.invokeMethod(
+                        "onCheckoutCompleted",
+                        mapCheckoutCompletedEvent(checkoutCompletedEvent)
                     )
-                    pendingResult = null
                 }
 
                 override fun onCheckoutCanceled() {
@@ -248,7 +248,10 @@ class CheckoutSheetKitFlutterPlugin : FlutterPlugin, MethodCallHandler, Activity
                 "deliveries" to orderDetails.deliveries?.map { delivery ->
                     mapOf(
                         "method" to delivery.method,
-                        "details" to delivery.details
+                        "details" to mapOf(
+                            "name" to delivery.details.name,
+                            "additionalInfo" to delivery.details.additionalInfo
+                        )
                     )
                 },
                 "paymentMethods" to orderDetails.paymentMethods?.map { payment ->
@@ -266,59 +269,30 @@ class CheckoutSheetKitFlutterPlugin : FlutterPlugin, MethodCallHandler, Activity
                                 "productId" to line.productId,
                                 "title" to line.title,
                                 "quantity" to line.quantity,
-                                "price" to mapOf(
-                                    "amount" to line.price.amount,
-                                    "currencyCode" to line.price.currencyCode
-                                ),
+                                "price" to mapMoney(line.price),
                                 "image" to line.image?.let { img ->
                                     mapOf(
-                                        "url" to img.url,
+                                        "url" to img.lg,
                                         "altText" to img.altText
                                     )
                                 },
                                 "discounts" to line.discounts?.map { discount ->
                                     mapOf(
                                         "title" to discount.title,
-                                        "amount" to discount.amount?.let {
-                                            mapOf(
-                                                "amount" to it.amount,
-                                                "currencyCode" to it.currencyCode
-                                            )
-                                        }
+                                        "amount" to mapMoney(discount.amount)
                                     )
                                 }
                             )
                         },
                         "price" to mapOf(
-                            "total" to mapOf(
-                                "amount" to cart.price.total.amount,
-                                "currencyCode" to cart.price.total.currencyCode
-                            ),
-                            "subtotal" to mapOf(
-                                "amount" to cart.price.subtotal.amount,
-                                "currencyCode" to cart.price.subtotal.currencyCode
-                            ),
-                            "taxes" to cart.price.taxes?.let {
-                                mapOf(
-                                    "amount" to it.amount,
-                                    "currencyCode" to it.currencyCode
-                                )
-                            },
-                            "shipping" to cart.price.shipping?.let {
-                                mapOf(
-                                    "amount" to it.amount,
-                                    "currencyCode" to it.currencyCode
-                                )
-                            },
+                            "total" to mapMoney(cart.price.total),
+                            "subtotal" to mapMoney(cart.price.subtotal),
+                            "taxes" to mapMoney(cart.price.taxes),
+                            "shipping" to mapMoney(cart.price.shipping),
                             "discounts" to cart.price.discounts?.map { discount ->
                                 mapOf(
                                     "title" to discount.title,
-                                    "amount" to discount.amount?.let {
-                                        mapOf(
-                                            "amount" to it.amount,
-                                            "currencyCode" to it.currencyCode
-                                        )
-                                    }
+                                    "amount" to mapMoney(discount.amount)
                                 )
                             }
                         )
@@ -327,6 +301,9 @@ class CheckoutSheetKitFlutterPlugin : FlutterPlugin, MethodCallHandler, Activity
             )
         )
     }
+
+    private fun mapMoney(money: MoneyV2?): Map<String, Any?>? =
+        money?.let { mapOf("amount" to it.amount, "currencyCode" to it.currencyCode) }
 
     /**
      * Maps CheckoutException to a Flutter-compatible error map.
@@ -353,59 +330,13 @@ class CheckoutSheetKitFlutterPlugin : FlutterPlugin, MethodCallHandler, Activity
 
     /**
      * Maps PixelEvent to a Flutter-compatible map.
+     * ponytail: context, data and customData are dropped (typed objects / raw JSON
+     * the channel can't encode); map them like iOS once an app reads them.
      */
-    private fun mapPixelEvent(event: PixelEvent): Map<String, Any?> {
-        return when (event) {
-            is com.shopify.checkoutsheetkit.pixelevents.StandardPixelEvent -> mapOf(
-                "type" to "standard",
-                "name" to event.name,
-                "id" to event.id,
-                "timestamp" to event.timestamp,
-                "context" to event.context?.let { ctx ->
-                    mapOf(
-                        "document" to ctx.document?.let { doc ->
-                            mapOf(
-                                "location" to doc.location,
-                                "referrer" to doc.referrer,
-                                "characterSet" to doc.characterSet,
-                                "title" to doc.title
-                            )
-                        },
-                        "navigator" to ctx.navigator?.let { nav ->
-                            mapOf(
-                                "language" to nav.language,
-                                "cookieEnabled" to nav.cookieEnabled,
-                                "languages" to nav.languages,
-                                "userAgent" to nav.userAgent
-                            )
-                        },
-                        "window" to ctx.window?.let { win ->
-                            mapOf(
-                                "innerHeight" to win.innerHeight,
-                                "innerWidth" to win.innerWidth,
-                                "origin" to win.origin,
-                                "outerHeight" to win.outerHeight,
-                                "outerWidth" to win.outerWidth,
-                                "pageXOffset" to win.pageXOffset,
-                                "pageYOffset" to win.pageYOffset,
-                                "screenHeight" to win.screenHeight,
-                                "screenWidth" to win.screenWidth
-                            )
-                        }
-                    )
-                },
-                "data" to event.data
-            )
-            is com.shopify.checkoutsheetkit.pixelevents.CustomPixelEvent -> mapOf(
-                "type" to "custom",
-                "name" to event.name,
-                "timestamp" to event.timestamp,
-                "customData" to event.customData
-            )
-            else -> mapOf(
-                "type" to "unknown",
-                "name" to "unknown"
-            )
-        }
-    }
+    private fun mapPixelEvent(event: PixelEvent): Map<String, Any?> = mapOf(
+        "type" to (event.type?.typeName ?: "unknown"),
+        "name" to (event.name ?: "unknown"),
+        "id" to event.id,
+        "timestamp" to event.timestamp
+    )
 }
